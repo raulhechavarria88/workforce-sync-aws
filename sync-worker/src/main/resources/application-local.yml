@@ -1,0 +1,11 @@
+# Local development: files read from a mounted directory, ElasticMQ as SQS.
+aws:
+  region: us-east-1
+  sqs-endpoint: ${SQS_ENDPOINT:http://localhost:9324}
+
+storage:
+  type: local
+  local-root: ${STORAGE_LOCAL_ROOT:./local-data}
+
+worker:
+  queue-url: ${WORKER_QUEUE_URL:http://localhost:9324/000000000000/employee-file-events}
