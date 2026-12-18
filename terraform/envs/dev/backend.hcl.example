@@ -1,0 +1,3 @@
+bucket = "wfs-tfstate-<account-id>-us-east-1"
+key    = "workforce-sync/dev/terraform.tfstate"
+region = "us-east-1"
