@@ -1,0 +1,63 @@
+name: plan
+
+# Kept apart from ci.yml so the reusable CI workflow needs no OIDC token permission.
+on:
+  pull_request:
+    paths:
+      - terraform/**
+      - .github/workflows/plan.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: 1.17.3
+
+jobs:
+  plan:
+    name: Terraform plan (dev)
+    # Skipped for forks and until the AWS account is bootstrapped and the repository variables are set.
+    if: vars.AWS_PLAN_ROLE_ARN != '' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform/envs/dev
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=workforce-sync/dev/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}"
+
+      - name: Plan
+        run: |
+          set -o pipefail
+          terraform plan -input=false -no-color -lock=false \
+            -var "region=${{ vars.AWS_REGION }}" \
+            -var "image_tag=${{ github.event.pull_request.head.sha }}" | tee plan.txt
+          {
+            echo '### Terraform plan (dev)'
+            echo '```'
+            tail -c 60000 plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
