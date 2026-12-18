@@ -1,0 +1,51 @@
+name: destroy-dev
+
+# Tears the dev environment down to stop costs. Shared resources from terraform/bootstrap
+# (state bucket, ECR repositories, GitHub roles) are left in place.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type "destroy-dev" to confirm
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    if: inputs.confirm == 'destroy-dev' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform/envs/dev
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Terraform destroy
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=workforce-sync/dev/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}"
+          terraform destroy -input=false -auto-approve \
+            -var "region=${{ vars.AWS_REGION }}" \
+            -var "image_tag=destroy"

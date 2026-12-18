@@ -1,0 +1,95 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: 1.17.3
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy to dev
+    needs: ci
+    # Skipped until the AWS account is bootstrapped and the repository variables are set.
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push images
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          for service in employee-api sync-worker; do
+            repository="wfs/${service}"
+            # Tags are immutable; a re-run for the same commit reuses the image already pushed.
+            if aws ecr describe-images --repository-name "$repository" --image-ids imageTag="$IMAGE_TAG" > /dev/null 2>&1; then
+              echo "$repository:$IMAGE_TAG already exists, skipping build"
+              continue
+            fi
+            docker build --build-arg MODULE="$service" -t "$REGISTRY/$repository:$IMAGE_TAG" .
+            docker push "$REGISTRY/$repository:$IMAGE_TAG"
+          done
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Terraform apply
+        working-directory: terraform/envs/dev
+        run: |
+          set -euo pipefail
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=workforce-sync/dev/terraform.tfstate" \
+            -backend-config="region=$AWS_REGION"
+          terraform apply -input=false -auto-approve \
+            -var "region=$AWS_REGION" \
+            -var "image_tag=$IMAGE_TAG"
+          echo "API_URL=$(terraform output -raw api_url)" >> "$GITHUB_ENV"
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error "$API_URL/actuator/health/readiness"; then
+              echo
+              curl --fail --silent --show-error "$API_URL/api/v1/sync-runs?size=1" > /dev/null
+              echo "Smoke test passed for $API_URL"
+              exit 0
+            fi
+            echo "Attempt $attempt failed, retrying in 15 seconds"
+            sleep 15
+          done
+          echo "API did not become ready" >&2
+          exit 1
