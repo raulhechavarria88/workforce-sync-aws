@@ -1,0 +1,24 @@
+# Build output
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfplan
+terraform.tfvars
+!terraform/envs/*/terraform.tfvars.example
+
+# Local runtime data
+local-data/*
+!local-data/.gitkeep
+.DS_Store
+# Child modules inherit provider selections from the root stacks
+terraform/modules/**/.terraform.lock.hcl
