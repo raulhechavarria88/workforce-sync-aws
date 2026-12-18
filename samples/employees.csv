@@ -1,0 +1,6 @@
+employee_id,first_name,last_name,email,department,job_title,status,hire_date,termination_date,updated_at
+E-1001,Ada,Lovelace,ada.lovelace@example.com,Engineering,Principal Engineer,ACTIVE,2019-03-04,,2026-03-01T10:00:00Z
+E-1002,Grace,Hopper,grace.hopper@example.com,Research,Distinguished Engineer,ACTIVE,2015-09-14,,2026-03-01T10:00:00Z
+E-1003,Alan,Turing,alan.turing@example.com,Research,Staff Scientist,ON_LEAVE,2017-01-09,,2026-03-01T10:00:00Z
+E-1004,Katherine,Johnson,katherine.johnson@example.com,Flight Operations,Mathematician,TERMINATED,2012-06-18,2025-12-31,2026-03-01T10:00:00Z
+E-1005,Linus,,linus@example.com,Engineering,,ACTIVE,2021-11-01,,2026-03-01T10:00:00Z
