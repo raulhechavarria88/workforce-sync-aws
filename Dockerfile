@@ -3,7 +3,7 @@
 #   docker build --build-arg MODULE=employee-api -t employee-api .
 #   docker build --build-arg MODULE=sync-worker  -t sync-worker .
 
-FROM eclipse-temurin:21-jdk-noble AS build
+FROM eclipse-temurin:24-jdk-noble AS build
 ARG MODULE
 WORKDIR /workspace
 
@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     && ./mvnw -B -q -pl "${MODULE}" -am package -DskipTests \
     && java -Djarmode=tools -jar "${MODULE}/target/${MODULE}.jar" extract --layers --launcher --destination /extracted
 
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:24-jre-noble
 WORKDIR /app
 
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --no-create-home app
